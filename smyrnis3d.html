@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="el"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Σμύρνης 20 — 3D Dashboard</title>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.184.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.184.0/examples/jsm/"
+  }
+}
+</script>
+
+<style>
+  html,body{margin:0;height:100%;background:#0d1016;color:#e7ebf2;
+    font-family:-apple-system,'Helvetica Neue',Helvetica,Arial,sans-serif;overflow:hidden}
+  three-d-stage:not(:defined){visibility:hidden}
+  #app{display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:10px 12px}
+  #head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .eyebrow{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#7c8798}
+  h1{font-size:17px;font-weight:600;margin:2px 0 0}
+  .chip{background:#161c25;border:1px solid #232c39;border-radius:11px;padding:7px 12px;
+    font-size:12px;color:#aeb8c6;display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+  .chip b{color:#ffc873;font-weight:600}
+  #tabs{display:flex;background:#161c25;border:1px solid #232c39;border-radius:11px;padding:3px;gap:3px}
+  #tabs button{all:unset;padding:7px 15px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;color:#8b97a7}
+  #tabs button[aria-selected="true"]{background:#2b6cf6;color:#fff}
+  #main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;flex:1;min-height:0}
+  @media(max-width:900px){#main{grid-template-columns:1fr;grid-template-rows:minmax(0,1.15fr) minmax(0,1fr)}}
+  #stagewrap{position:relative;background:#0f141c;border:1px solid #212a36;border-radius:14px;overflow:hidden}
+  three-d-stage{position:absolute;inset:0;width:100%;height:100%}
+  #hint{position:absolute;left:11px;bottom:9px;font-size:10px;color:#5f6b7c;pointer-events:none}
+  #panel{overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:9px;padding-right:3px}
+  .grp{background:#141a23;border:1px solid #212a36;border-radius:13px;padding:11px}
+  .grp h2{font-size:10px;font-weight:700;letter-spacing:.1em;color:#c6cfdb;margin:0 0 8px}
+  .grp .hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .cnt{font-size:10px;color:#8b97a7;border:1px solid #2a3441;border-radius:6px;padding:3px 7px;cursor:pointer}
+  .row{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:9px;cursor:pointer}
+  .row:hover{background:#1e2734}
+  .row.on{background:rgba(255,200,115,.07)}
+  .dot{width:9px;height:9px;border-radius:50%;background:#38424f;flex:0 0 auto}
+  .row .lbl{flex:1;font-size:12px;color:#dde4ee;line-height:1.25}
+  .row .st{font-size:10px;color:#5f6a79;white-space:nowrap}
+  .note{font-size:10px;color:#5d6878;line-height:1.55;padding:0 3px 6px}
+  /* ── πίνακας εικόνας ── */
+  #img label{display:flex;align-items:center;gap:8px;font-size:11px;color:#9fabbb;margin:7px 0}
+  #img label span{flex:0 0 74px}
+  #img input[type=range]{flex:1;accent-color:#2b6cf6;height:20px}
+  #img .val{flex:0 0 34px;text-align:right;color:#dde4ee;font-variant-numeric:tabular-nums}
+  #img .btns{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+  #img button{all:unset;background:#2b6cf6;color:#fff;font-size:11.5px;font-weight:600;
+    padding:8px 12px;border-radius:9px;cursor:pointer;text-align:center;flex:1}
+  #img button.sec{background:#1e2734;color:#c6cfdb}
+  #busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(8,11,16,.72);font-size:13px;color:#c6cfdb;z-index:5}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="head">
+    <div>
+      <div class="eyebrow">Home Assistant · Οπτικοποίηση 3D</div>
+      <h1>Σμύρνης 20 — Ισόγειο</h1>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div id="tabs">
+        <button id="tab-house" aria-selected="true">ΣΠΙΤΙ</button>
+        <button id="tab-garden" aria-selected="false">ΚΗΠΟΣ</button>
+      </div>
+      <div class="chip"><span id="bulb" style="width:8px;height:8px;border-radius:50%;background:#ffc873;box-shadow:0 0 9px 3px rgba(255,190,110,.45)"></span><b id="oncount">0</b> φώτα</div>
+      <div class="chip" id="allon">Όλα ON</div>
+      <div class="chip" id="alloff">Όλα OFF</div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="stagewrap">
+      <three-d-stage name="smyrnis20" background="#0f141c"></three-d-stage>
+      <canvas id="snap" style="position:absolute;inset:0;width:100%;height:100%;display:none"></canvas>
+      <div id="hint">Σύρε για περιστροφή · pinch για zoom · άγγιξε φωτιστικό για ON/OFF</div>
+      <div id="busy">Γίνεται render…</div>
+    </div>
+
+    <div id="panel">
+      <div class="grp" id="img">
+        <h2>ΕΙΚΟΝΑ · RENDER</h2>
+        <label><span>Έκθεση</span><input type="range" id="r-exp"  min="0.3" max="2.2" step="0.05" value="1.05"><i class="val" id="v-exp">1.05</i></label>
+        <label><span>Ύψος ήλιου</span><input type="range" id="r-elev" min="1"  max="80" step="1" value="26"><i class="val" id="v-elev">26</i></label>
+        <label><span>Αζιμούθιο</span><input type="range" id="r-azim" min="0" max="360" step="1" value="145"><i class="val" id="v-azim">145</i></label>
+        <label><span>Ατμόσφαιρα</span><input type="range" id="r-turb" min="1" max="12" step="0.1" value="3.2"><i class="val" id="v-turb">3.2</i></label>
+        <label><span>Bloom</span><input type="range" id="r-bloom" min="0" max="1.2" step="0.02" value="0.32"><i class="val" id="v-bloom">.32</i></label>
+        <div class="row" id="t-ao" style="padding:6px 8px"><span class="dot" style="background:#2b6cf6"></span><span class="lbl">Ambient Occlusion</span><span class="st">ON</span></div>
+        <div class="btns">
+          <button id="b-axo" class="sec">Κάτοψη</button>
+          <button id="b-dusk" class="sec">Σούρουπο</button>
+        </div>
+        <div class="btns">
+          <button id="b-png">Export PNG 1000×1250</button>
+        </div>
+        <div class="note" style="padding-top:8px">Το PNG κατεβαίνει έτοιμο για <code>/config/www/smyrnis3d/</code>.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Mirrors the WebGL frame into a light-DOM canvas so still captures work.
+  window.__snap = function (on) {
+    const st = document.querySelector('three-d-stage');
+    const c = document.getElementById('snap');
+    if (on === false) { c.style.display = 'none'; return 'off'; }
+    const src = st._renderer.domElement;
+    st._composer ? st._composer.render() : st._renderer.render(st._scene, st._camera);
+    c.width = src.width; c.height = src.height;
+    c.getContext('2d').drawImage(src, 0, 0);
+    c.style.display = 'block';
+    return [c.width, c.height];
+  };
+</script>
+
+<script src="./stage.js"></script>
+<script type="module" src="./scene.js"></script>
+
+<script type="module">
+  const stage = document.querySelector('three-d-stage');
+  await stage.ready;
+  const P = stage.params;
+  const $ = id => document.getElementById(id);
+
+  const bind = (rid, vid, key, fmt = v => v) => {
+    const r = $(rid), v = $(vid);
+    r.addEventListener('input', () => {
+      P[key] = parseFloat(r.value);
+      v.textContent = fmt(r.value);
+      stage.refresh();
+    });
+  };
+  bind('r-exp','v-exp','exposure');
+  bind('r-elev','v-elev','elevation');
+  bind('r-azim','v-azim','azimuth');
+  bind('r-turb','v-turb','turbidity');
+  bind('r-bloom','v-bloom','bloom');
+
+  $('t-ao').addEventListener('click', () => {
+    P.ao = !P.ao;
+    $('t-ao').querySelector('.st').textContent = P.ao ? 'ON' : 'OFF';
+    $('t-ao').querySelector('.dot').style.background = P.ao ? '#2b6cf6' : '#38424f';
+    stage.refresh();
+  });
+
+  $('b-axo').addEventListener('click', () => stage.setAxonometric(6, 68));
+
+  $('b-dusk').addEventListener('click', () => {
+    Object.assign(P, { elevation: 4, azimuth: 285, turbidity: 5.5,
+                       rayleigh: 2.6, exposure: 1.5, bloom: 0.62 });
+    $('r-elev').value = 4;   $('v-elev').textContent = 4;
+    $('r-azim').value = 285; $('v-azim').textContent = 285;
+    $('r-turb').value = 5.5; $('v-turb').textContent = 5.5;
+    $('r-exp').value = 1.5;  $('v-exp').textContent = 1.5;
+    $('r-bloom').value = .62;$('v-bloom').textContent = '.62';
+    stage.refresh();
+  });
+
+  $('b-png').addEventListener('click', async () => {
+    const busy = $('busy');
+    busy.style.display = 'flex';
+    await new Promise(r => setTimeout(r, 60));
+    try {
+      await stage.exportPNG(1000, 1250, 2, 'garden_render.png');
+    } catch (e) {
+      alert('Το export απέτυχε (πιθανό όριο μνήμης). Δοκίμασε ss=1.\n' + e.message);
+    }
+    busy.style.display = 'none';
+  });
+</script>
+</body></html>
